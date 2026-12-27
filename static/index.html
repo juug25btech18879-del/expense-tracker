@@ -48,7 +48,7 @@ dialog form{display:grid;gap:10px}
 </head>
 <body>
 <main>
-<header><h1>Expense Tracker</h1><input type="month" id="month" aria-label="Month"><button class="primary" id="add">+ Add expense</button><button id="logout">Log out</button></header>
+<header><h1>Expense Tracker</h1><input type="month" id="month" aria-label="Month"><button class="primary" id="add">+ Add expense</button></header>
 <section class="tile wallet"><h2>Spent this month</h2><strong id="total"></strong><div class="meter"><i id="fill"></i></div><p id="left"></p><br><button class="mini" id="setBudget">Set monthly budget</button></section>
 <section class="tile trend"><h2>Daily spending</h2><small id="peak"></small><div id="chart"></div></section>
 <section class="tile donut"><h2>By category</h2><div id="cats"></div></section>
@@ -70,10 +70,10 @@ const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const look={Food:['🍔','#ff8a3d'],Travel:['🚌','#3db4ff'],Bills:['🧾','#7a5cf0'],Shopping:['🛍️','#ff4f8b'],Study:['📚','#22b573'],Other:['✨','#9aa0ae']};
 const today=new Date().toLocaleDateString('en-CA');
-let user='',rows=[],editing=null,shown=0,total=0;
+let rows=[],editing=null,shown=0,total=0;
 $('month').value=today.slice(0,7);
 
-function budget(){try{return Number(localStorage.getItem('budget:'+user))||0}catch{return 0}}
+function budget(){try{return Number(localStorage.getItem('budget'))||0}catch{return 0}}
 function meter(){
   const b=budget();
   $('fill').style.width=b?Math.min(total/b*100,100)+'%':'0';
@@ -90,9 +90,7 @@ function countUp(to){
 }
 async function load(){
   const month=$('month').value||today.slice(0,7);
-  const res=await fetch('/api/expenses?month='+month);
-  if(res.status===401){location.href='/login';return}
-  rows=await res.json();
+  rows=await (await fetch('/api/expenses?month='+month)).json();
   total=rows.reduce((s,r)=>s+r.amount,0);countUp(total);meter();
   const [y,m]=month.split('-').map(Number),n=new Date(y,m,0).getDate();
   const daily=Array(n).fill(0),cats={};
@@ -124,7 +122,7 @@ $('cancel').onclick=()=>$('modal').close();
 $('setBudget').onclick=()=>{
   const v=prompt('Monthly budget in ₹',budget()||'');
   if(v===null)return;
-  try{localStorage.setItem('budget:'+user,Math.max(Number(v)||0,0))}catch{}
+  try{localStorage.setItem('budget',Math.max(Number(v)||0,0))}catch{}
   meter();
 };
 $('form').onsubmit=async e=>{
@@ -134,9 +132,7 @@ $('form').onsubmit=async e=>{
   if(!res.ok){$('error').textContent='Could not save. Check the title and amount.';return}
   $('modal').close();$('month').value=body.spent_on.slice(0,7);load();
 };
-$('logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});location.href='/login'};
-$('month').onchange=load;
-fetch('/api/me').then(async r=>{if(!r.ok){location.href='/login';return}user=(await r.json()).username;load()});
+$('month').onchange=load;load();
 </script>
 </body>
 </html>
