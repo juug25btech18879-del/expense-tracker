@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in | Expense Tracker</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;font:15px system-ui,sans-serif;color:#1b1d24;background:linear-gradient(120deg,#b9f6e4,#d9c8ff,#ffd2e8,#c6ecff);background-size:300% 300%;animation:holo 9s ease infinite}
+form{background:#fff;border-radius:26px;padding:28px;width:min(360px,100%);display:grid;gap:12px;animation:rise .7s both}
+input,button{font:inherit;padding:12px 16px;border-radius:30px;border:1px solid #dcdfe6;cursor:pointer}
+input{cursor:text}.primary{background:#1b1d24;color:#fff}
+p{color:#b3261e;margin:0}
+@keyframes holo{50%{background-position:100% 100%}}
+@keyframes rise{from{opacity:0;transform:translateY(30px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<form id="form">
+<h1>Expense Tracker</h1>
+<input id="username" placeholder="Username" autocomplete="username" pattern="[A-Za-z0-9_]{3,30}" title="3 to 30 letters, numbers or underscores" required>
+<input id="password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" minlength="8" maxlength="128" required>
+<button class="primary" value="login">Log in</button>
+<button value="register">Create account</button>
+<p id="error" role="alert"></p>
+</form>
+<script>
+form.onsubmit=async e=>{
+  e.preventDefault();
+  const res=await fetch('/api/'+(e.submitter?.value||'login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username.value,password:password.value})});
+  if(res.ok){location.href='/';return}
+  const data=await res.json().catch(()=>({}));
+  document.getElementById('error').textContent=typeof data.detail==='string'?data.detail:'Check your username and password.';
+};
+</script>
+</body>
+</html>

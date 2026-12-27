@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expense Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1b1d24;--bg:#eef0f4;--mute:#777c8a}
+*{box-sizing:border-box;margin:0}
+body{font:14px Manrope,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:20px}
+main{max-width:1140px;margin:auto;display:grid;gap:16px;grid-template-columns:repeat(12,1fr)}
+header{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header h1{margin-right:auto}
+.tile{background:#fff;border-radius:26px;padding:22px;animation:rise .7s cubic-bezier(.2,.8,.2,1) both;transition:transform .25s,box-shadow .25s;min-width:0}
+.tile:hover{transform:translateY(-4px);box-shadow:0 16px 34px #1b1d241a}
+.wallet{grid-column:span 5;color:var(--ink);background:linear-gradient(120deg,#b9f6e4,#d9c8ff,#ffd2e8,#c6ecff,#e8ffb8,#b9f6e4);background-size:300% 300%;animation:rise .7s both,holo 9s ease infinite}
+.wallet strong{display:block;font-size:2.8rem;margin:18px 0}
+.meter{height:9px;border-radius:9px;background:#1b1d2422;overflow:hidden;margin-bottom:8px}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff3d54,#ffb02e);transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.trend{grid-column:span 7;background:var(--ink);color:#fff;animation-delay:.1s}
+.trend svg{width:100%;height:170px;margin-top:12px;overflow:visible}
+.draw{stroke-dasharray:1;animation:draw 1.6s ease both}
+.donut{grid-column:span 4;animation-delay:.2s;text-align:center}
+.donut svg{width:170px;margin:8px auto;display:block;transform:rotate(-90deg)}
+.arc{animation:sweep 1.3s ease both}
+.history{grid-column:span 8;animation-delay:.3s}
+h2{font-size:1rem}
+.row{display:flex;align-items:center;gap:12px;padding:11px 0;animation:slide .5s both;text-align:left}
+.row div{flex:1;min-width:0;overflow-wrap:anywhere}
+.ico{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--bg);font-size:1.2rem}
+.dot{width:10px;height:10px;border-radius:9px}
+small{color:var(--mute);display:block}.trend small{color:#aab0c0}
+button,input,select{font:inherit;border-radius:30px;border:1px solid #dcdfe6;padding:10px 16px;background:#fff;color:var(--ink)}
+button{cursor:pointer;transition:transform .15s}button:active{transform:scale(.94)}
+.primary{background:var(--ink);color:#fff;font-weight:800}
+.mini{padding:5px 10px;font-size:.75rem}
+dialog{border:0;border-radius:26px;padding:24px;width:min(380px,92vw);margin:auto;animation:rise .35s both}
+dialog::backdrop{background:#1b1d2499;backdrop-filter:blur(6px)}
+dialog form{display:grid;gap:10px}
+@keyframes rise{from{opacity:0;transform:translateY(30px) scale(.97)}}
+@keyframes slide{from{opacity:0;transform:translateX(24px)}}
+@keyframes holo{50%{background-position:100% 100%}}
+@keyframes draw{from{stroke-dashoffset:1}}
+@keyframes sweep{from{stroke-dasharray:0 100}}
+@media(max-width:800px){.tile{grid-column:1/-1}body{padding:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Expense Tracker</h1><input type="month" id="month" aria-label="Month"><button class="primary" id="add">+ Add expense</button><button id="logout">Log out</button></header>
+<section class="tile wallet"><h2>Spent this month</h2><strong id="total"></strong><div class="meter"><i id="fill"></i></div><p id="left"></p><br><button class="mini" id="setBudget">Set monthly budget</button></section>
+<section class="tile trend"><h2>Daily spending</h2><small id="peak"></small><div id="chart"></div></section>
+<section class="tile donut"><h2>By category</h2><div id="cats"></div></section>
+<section class="tile history"><h2>Transactions</h2><div id="list"></div></section>
+</main>
+<dialog id="modal">
+<form id="form">
+<h2 id="heading"></h2>
+<input id="title" placeholder="What did you buy?" maxlength="80" required>
+<input id="amount" type="number" step="0.01" min="0.01" placeholder="Amount in ₹" required>
+<select id="category"><option>Food<option>Travel<option>Bills<option>Shopping<option>Study<option>Other</select>
+<input id="spent_on" type="date" aria-label="Date" required>
+<button class="primary">Save</button><button type="button" id="cancel">Cancel</button><p id="error" role="alert"></p>
+</form>
+</dialog>
+<script>
+const $=id=>document.getElementById(id);
+const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const look={Food:['🍔','#ff8a3d'],Travel:['🚌','#3db4ff'],Bills:['🧾','#7a5cf0'],Shopping:['🛍️','#ff4f8b'],Study:['📚','#22b573'],Other:['✨','#9aa0ae']};
+const today=new Date().toLocaleDateString('en-CA');
+let user='',rows=[],editing=null,shown=0,total=0;
+$('month').value=today.slice(0,7);
+
+function budget(){try{return Number(localStorage.getItem('budget:'+user))||0}catch{return 0}}
+function meter(){
+  const b=budget();
+  $('fill').style.width=b?Math.min(total/b*100,100)+'%':'0';
+  $('left').textContent=!b?'No budget set':total>b?money(total-b)+' over budget':money(b-total)+' left of '+money(b);
+}
+function countUp(to){
+  const from=shown,start=performance.now();shown=to;
+  requestAnimationFrame(function step(now){
+    if(shown!==to)return;
+    const p=Math.min(Math.max(now-start,0)/900,1);
+    $('total').textContent=money(from+(to-from)*(1-(1-p)**3));
+    if(p<1)requestAnimationFrame(step);
+  });
+}
+async function load(){
+  const month=$('month').value||today.slice(0,7);
+  const res=await fetch('/api/expenses?month='+month);
+  if(res.status===401){location.href='/login';return}
+  rows=await res.json();
+  total=rows.reduce((s,r)=>s+r.amount,0);countUp(total);meter();
+  const [y,m]=month.split('-').map(Number),n=new Date(y,m,0).getDate();
+  const daily=Array(n).fill(0),cats={};
+  rows.forEach(r=>{daily[+r.spent_on.slice(8)-1]+=r.amount;cats[r.category]=(cats[r.category]||0)+r.amount});
+  const max=Math.max(...daily,1);
+  const pts=daily.map((v,i)=>[i/(n-1)*600,150-v/max*135]);
+  const path=pts.reduce((d,[x,y],i)=>{if(!i)return`M${x},${y}`;const[px,py]=pts[i-1],c=(px+x)/2;return d+` C${c},${py} ${c},${y} ${x},${y}`},'');
+  $('chart').innerHTML=`<svg viewBox="0 0 600 160" preserveAspectRatio="none"><path class="draw" pathLength="1" d="${path}" fill="none" stroke="#9ff5d9" stroke-width="3"/>${pts.map(([x,y],i)=>`<rect x="${x-8}" y="0" width="16" height="160" fill="transparent"><title>Day ${i+1}: ${money(daily[i])}</title></rect>`).join('')}</svg>`;
+  $('peak').textContent=total?'Highest day: '+money(Math.max(...daily)):'No spending yet';
+  const sorted=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+  let off=0;
+  const arcs=sorted.map(([c,v])=>{const p=v/total*100,a=`<circle class="arc" r="50" cx="60" cy="60" fill="none" stroke="${look[c][1]}" stroke-width="14" pathLength="100" stroke-dasharray="${p} ${100-p}" stroke-dashoffset="${-off}"/>`;off+=p;return a}).join('');
+  $('cats').innerHTML=`<svg viewBox="0 0 120 120"><circle r="50" cx="60" cy="60" fill="none" stroke="#eef0f4" stroke-width="14"/>${arcs}</svg>`+sorted.map(([c,v])=>`<div class="row"><i class="dot" style="background:${look[c][1]}"></i><div>${c}</div><b>${money(v)}</b></div>`).join('');
+  $('list').innerHTML=rows.map((r,i)=>`<div class="row" style="animation-delay:${Math.min(i,10)*60}ms"><span class="ico">${look[r.category][0]}</span><div><b>${esc(r.title)}</b><small>${r.category}, ${r.spent_on}</small></div><b>${money(r.amount)}</b><button class="mini" onclick="openForm(${r.id})">Edit</button><button class="mini" onclick="removeRow(${r.id})">Delete</button></div>`).join('')||'<br><small>No expenses this month. Add your first one.</small>';
+}
+function openForm(id){
+  const r=rows.find(x=>x.id===id);editing=r?id:null;
+  $('form').reset();$('error').textContent='';$('spent_on').value=today;
+  if(r)['title','amount','category','spent_on'].forEach(k=>$(k).value=r[k]);
+  $('heading').textContent=r?'Edit expense':'Add expense';
+  $('modal').showModal();
+}
+async function removeRow(id){
+  if(!confirm('Delete this expense?'))return;
+  await fetch('/api/expenses/'+id,{method:'DELETE'});load();
+}
+$('add').onclick=()=>openForm();
+$('cancel').onclick=()=>$('modal').close();
+$('setBudget').onclick=()=>{
+  const v=prompt('Monthly budget in ₹',budget()||'');
+  if(v===null)return;
+  try{localStorage.setItem('budget:'+user,Math.max(Number(v)||0,0))}catch{}
+  meter();
+};
+$('form').onsubmit=async e=>{
+  e.preventDefault();
+  const body=Object.fromEntries(['title','amount','category','spent_on'].map(k=>[k,$(k).value.trim()]));
+  const res=await fetch('/api/expenses'+(editing?'/'+editing:''),{method:editing?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!res.ok){$('error').textContent='Could not save. Check the title and amount.';return}
+  $('modal').close();$('month').value=body.spent_on.slice(0,7);load();
+};
+$('logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});location.href='/login'};
+$('month').onchange=load;
+fetch('/api/me').then(async r=>{if(!r.ok){location.href='/login';return}user=(await r.json()).username;load()});
+</script>
+</body>
+</html>
